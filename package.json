@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/dsh-client-ui-thinking-keywords",
+  "name": "@6486449j/dsh-client-ui-thinking-keywords",
   "description": "Thinking-chain keyword surface: underlines keywords inside Think blocks, colors block-bottom bars, and runs per-rule actions (notify / stop-and-restart) gated per workspace from sidebar dot toggles",
   "version": "0.1.0-rc.7",
   "publishConfig": { "access": "public" },
