@@ -5,7 +5,7 @@
   "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "url": "git+https://github.com/6486449j/ui-thinking-keywords.git",
     "directory": "packages/client/ui-thinking-keywords"
   },
   "type": "module",
