@@ -62,7 +62,12 @@ export function createThinkKwEngine(deps: {
   const textsCache: string[] = []
   const workspaceCatalog: WorkspaceItemLike[] = []
   const currentWorkspace: { id: string | null } = { id: null }
-  const perSession = new Map<string, { present: Map<string, boolean>; hits: Map<string, number> }>()
+  const perSession = new Map<string, {
+    present: Map<string, boolean>
+    counts: Map<string, number>
+    hits: Map<string, number>
+    blockIdx: number
+  }>()
   const disabledWarned = new Set<string>()
   const notifyCooldown = new Map<string, number>()
   const restarted = new Set<string>()
@@ -500,46 +505,67 @@ export function createThinkKwEngine(deps: {
     const blockIdx = texts.length - 1
     const matchers = buildMatchers()
     const present = new Map<string, boolean>()
+    const counts = new Map<string, number>()
     if (blockIdx >= 0) {
       const lastText = texts[blockIdx] ?? ''
       for (const { rule, re } of matchers) {
         re.lastIndex = 0
-        present.set(rule.id, re.test(lastText))
+        let count = 0
+        let match: RegExpExecArray | null
+        while ((match = re.exec(lastText)) !== null) {
+          if (match[0].length === 0) { re.lastIndex += 1; continue }
+          count += 1
+        }
+        present.set(rule.id, count > 0)
+        counts.set(rule.id, count)
       }
     }
     for (const rule of cfg.rules) {
       if (rule.keyword.trim() === '') continue
       if (!present.has(rule.id)) present.set(rule.id, false)
+      if (!counts.has(rule.id)) counts.set(rule.id, 0)
     }
     const prev = perSession.get(sessionId)
     const allowed = actionsAllowed()
-    if (prev === undefined) { perSession.set(sessionId, { present, hits: new Map() }); return }
+    if (prev === undefined) {
+      perSession.set(sessionId, { present, counts, hits: new Map(), blockIdx })
+      return
+    }
+    const blockChanged = prev.blockIdx !== blockIdx
     let restartFired = false
     for (const rule of cfg.rules) {
       if (rule.keyword.trim() === '') continue
       const was = prev.present.get(rule.id) === true
       const now = present.get(rule.id) === true
-      if (!(now && !was)) continue
-      if (!allowed) continue
-      if (rule.behavior === 'notify') {
-        notify(rule)
-      } else if (rule.behavior === 'restart') {
-        if (cfg.notifyFired.indexOf(rule.id) !== -1) {
-          if (!disabledWarned.has(rule.id)) {
-            disabledWarned.add(rule.id)
-            pushToast(`关键词「${rule.keyword}」的通知已触发过,重启行为已禁用(在设置中可重置)`, '#e8a33d')
-          }
-          continue
+      const edge = now && !was
+      if (edge && allowed) {
+        if (rule.behavior === 'notify') {
+          notify(rule)
+        } else if (rule.behavior === 'restart' && cfg.notifyFired.indexOf(rule.id) !== -1 && !disabledWarned.has(rule.id)) {
+          disabledWarned.add(rule.id)
+          pushToast(`关键词「${rule.keyword}」的通知已触发过,重启行为已禁用(在设置中可重置)`, '#e8a33d')
         }
-        const hits = (prev.hits.get(rule.id) ?? 0) + 1
-        prev.hits.set(rule.id, hits)
-        const threshold = restartHitsOf(rule)
-        if (!restartFired && running && !restarted.has(sessionId) && hits >= threshold) {
-          restartFired = true
-          restart(sessionId, rule, firstPrompt)
+      }
+      if (allowed && rule.behavior === 'restart' && cfg.notifyFired.indexOf(rule.id) === -1) {
+        // Count every NEW occurrence (delta over the previous flush); a block
+        // boundary rebases to zero so occurrences at the start of a fresh
+        // thinking block count immediately.
+        const base = blockChanged ? 0 : (prev.counts.get(rule.id) ?? 0)
+        const nowCount = counts.get(rule.id) ?? 0
+        const delta = Math.max(0, nowCount - base)
+        if (delta > 0) {
+          const hits = (prev.hits.get(rule.id) ?? 0) + delta
+          prev.hits.set(rule.id, hits)
+          if (!restartFired && running && !restarted.has(sessionId) && hits >= restartHitsOf(rule)) {
+            restartFired = true
+            restart(sessionId, rule, firstPrompt)
+          }
         }
       }
     }
+    prev.present = present
+    prev.counts = counts
+    prev.blockIdx = blockIdx
     perSession.set(sessionId, prev)
   }
 

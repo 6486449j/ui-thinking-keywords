@@ -24,7 +24,7 @@ function RestartHitsInput({ rule, onCommit }: { rule: ThinkKwRule; onCommit: (va
   const [draft, setDraft] = useState(String(hits))
   useEffect(() => { setDraft(String(hits)) }, [hits])
   return (
-    <label className={css.hitsLabel} title="该关键词被检测到多少次后触发重启(会话内累计,默认 3)">
+    <label className={css.hitsLabel} title="每次出现计数 +1,会话内累计达到该值后触发重启(默认 3)">
       检测次数
       <input
         type="number"
@@ -145,7 +145,7 @@ export function SettingsPage({ useStore, actions, rearm }: Props) {
         <span className={css.hint}>次</span>
       </div>
       <div className={css.hint}>
-        「通知」10 秒冷却;「停止并重启」在会话内累计检测次数达到该词的设定值(默认 3)后才触发,同一会话只触发一次。通知触发过 → 该规则的重启禁用(行内可重置)。配置自动保存到浏览器本地。
+        「通知」10 秒冷却;「停止并重启」按关键词每次出现计数,会话内累计达到该词的设定值(默认 3)后触发,同一会话只触发一次。通知触发过 → 该规则的重启禁用(行内可重置)。配置自动保存到浏览器本地。
       </div>
     </div>
   )

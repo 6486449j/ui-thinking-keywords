@@ -89,4 +89,43 @@ describe('thinking-keywords apply', () => {
     await fiber.dispose()
     error.mockRestore()
   })
+
+  it('counts every new occurrence toward the restart threshold', async () => {
+    const { slots, startSession, fiber } = await bench()
+
+    const section = slots.entries('settings.section')[0]!
+    const configHandle = section.store as StoreHandle<ThinkKwConfig, ThinkKwActions>
+    const instance = configHandle.create()
+    instance.actions.updateRule('preset-let-me', { behavior: 'restart', restartHits: 3 })
+    instance.actions.toggleWorkspace('ws-1')
+
+    const dock = slots.entries('conversation.input.dock')[0]!
+    const push = (dock.inject as unknown as () => { push: (payload: unknown) => void })().push
+
+    const base = {
+      sessionId: 's1',
+      workspaceItems: [{ workspaceId: 'ws-1', title: 'W', sessionIds: ['s1'] }],
+      workspaceId: 'ws-1',
+      running: true,
+      blank: false,
+      firstPrompt: 'hello',
+    }
+
+    // Baseline flush: one occurrence already present, never counted.
+    push({ ...base, texts: ['let me think'] })
+    // Same count again: no new occurrence, no hit.
+    push({ ...base, texts: ['let me think more'] })
+    expect(startSession).not.toHaveBeenCalled()
+    // Occurrences grow 1 → 2 → 3: hits 1 → 2 → 3, restart on the third.
+    push({ ...base, texts: ['let me one, let me two'] })
+    push({ ...base, texts: ['let me one, let me two, let me three'] })
+    expect(startSession).not.toHaveBeenCalled()
+    push({ ...base, texts: ['let me one, let me two, let me three, let me four'] })
+    expect(startSession).toHaveBeenCalledTimes(1)
+    // The same session never restarts twice.
+    push({ ...base, texts: ['let me one, let me two, let me three, let me four, let me five'] })
+    expect(startSession).toHaveBeenCalledTimes(1)
+
+    await fiber.dispose()
+  })
 })
